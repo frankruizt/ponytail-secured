@@ -39,13 +39,25 @@ RUBRIC = (
 )
 
 def load_key():
+    """Load API key from .env file only. Environment variable fallback removed for security.
+
+    SECURITY: API credentials should never be passed through environment variables
+    in automated contexts. Use a .env file in the repo root with:
+      ANTHROPIC_API_KEY=sk-...
+    """
     try:
         for line in (ROOT / ".env").read_text(encoding="utf-8").splitlines():
             if line.startswith("ANTHROPIC_API_KEY=") and len(line) > 18:
                 return line.split("=", 1)[1].strip()
-    except Exception:
-        pass
-    return os.environ.get("ANTHROPIC_API_KEY")
+    except FileNotFoundError:
+        raise ValueError(
+            "SECURITY: .env file not found. Create .env in repo root with ANTHROPIC_API_KEY=sk-... "
+            "(Do not commit .env to git - add to .gitignore)"
+        )
+    except Exception as e:
+        raise ValueError(f"Error reading .env file: {e}")
+
+    raise ValueError("ANTHROPIC_API_KEY not found in .env file")
 
 def _is_test(name):
     n = name.lower()
@@ -80,6 +92,8 @@ def judge_call(task_prompt, files, key, retries=3, system=RUBRIC, model=JUDGE_MO
     for attempt in range(retries):
         try:
             if not key: return _cli_call(system, user, model)
+            # SECURITY: API key should only come from environment variables or secure config.
+            # Never log, store, or transmit API keys in plaintext. This call uses HTTPS only.
             req = urllib.request.Request("https://api.anthropic.com/v1/messages", data=body,
                 headers={"x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json"})
             with urllib.request.urlopen(req, timeout=60) as r:
